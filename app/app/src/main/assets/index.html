@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Bubble Blast</title>
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#0b0620;display:flex;align-items:center;justify-content:center;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none}
+#w{position:relative;width:min(100vw,56.25vh);aspect-ratio:9/16;background:linear-gradient(#2a1065,#0f2a7a 60%,#08153f);overflow:hidden;color:white}
+canvas{position:absolute;inset:0;width:100%;height:100%}
+#hud{position:absolute;top:0;left:0;right:0;height:7.8%;display:flex;align-items:center;justify-content:space-between;padding:0 3%;background:#0005;font-weight:bold}
+button{font:inherit;color:white;border:0;border-radius:2em;padding:.5em 1.2em;background:linear-gradient(#ff5fa2,#d42a7a);font-weight:bold}
+.ib{padding:.3em .6em;margin-left:.3em}
+#ov{position:absolute;inset:0;background:#050219dd;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.8em;text-align:center}
+#ov h1{font-size:2em;margin:0;background:linear-gradient(90deg,#ffd34d,#ff5fa2,#6dd5ff);-webkit-background-clip:text;color:transparent}
+#ov p{margin:0;font-size:1.1em}
+</style>
+</head>
+<body>
+<div id="w">
+<canvas id="c" width="720" height="1280"></canvas>
+<div id="hud">
+<span>⭐ <b id="sc">0</b></span>
+<span>Lv <b id="lv">1</b></span>
+<span>🏆 <b id="bs">0</b></span>
+<span><button class="ib" onclick="pauseGame()">⏸</button><button class="ib" onclick="newGame()">↻</button></span>
+</div>
+<div id="ov"></div>
+</div>
+<script>
+const C=document.getElementById('c'),X=C.getContext('2d'),$=id=>document.getElementById(id);
+const W=360,H=640,R=18,TOP=50,RH=31,LINE=530,SX=180,SY=592;
+const COL=['#ff3b5c','#ffb400','#2ecc71','#2d9cff','#b24dff','#ff7a1a','#19d3c5'];
+let grid=[],cur=0,nxt=0,fly=null,parts=[],score=0,level=1,shots=0,state='menu',aim=-Math.PI/2,best=0;
+try{best=+localStorage.getItem('bb_best')||0}catch(e){}
+X.scale(2,2);
+const cols=r=>r%2?9:10,rnd=n=>Math.floor(Math.random()*n);
+const px=(r,c)=>R+c*2*R+(r%2?R:0),py=r=>TOP+R+r*RH;
+function fit(){ $('w').style.fontSize=($('w').clientWidth/360*14)+'px'}
+addEventListener('resize',fit);fit();
+function hud(){$('sc').textContent=score;$('lv').textContent=level;$('bs').textContent=best}
+function show(t,m,btns){
+if(state==='play')state='pause';
+$('ov').innerHTML='<h1>'+t+'</h1><p>'+m+'</p>'+btns.map(b=>'<button onclick="'+b[1]+'">'+b[0]+'</button>').join('');
+$('ov').style.display='flex'}
+function hide(){$('ov').style.display='none'}
+function menu(){state='menu';show('Bubble Blast<br>रंगों का धमाका','Aim, shoot, match 3!',[['▶ Start','newGame()']])}
+function newGame(){score=0;level=1;setup();state='play';hide();hud()}
+function resumeGame(){state='play';hide()}
+function pauseGame(){if(state==='play')show('Paused','Score: '+score,[['▶ Resume','resumeGame()'],['↻ Restart','newGame()']])}
+function nextLevel(){level++;setup();state='play';hide();hud()}
+function setup(){let n=Math.min(3+level,7),rows=Math.min(4+level,9);grid=[];for(let r=0;r<rows;r++)grid.push(Array.from({length:cols(r)},()=>rnd(n)));fly=null;parts=[];shots=0;cur=pick();nxt=pick()}
+function present(){let s=new Set();grid.forEach(r=>r.forEach(v=>v!=null&&s.add(v)));return [...s]}
+function pick(){let p=present();return p.length?p[rnd(p.length)]:0}
+function nbrs(r,c){let o=[[r,c-1],[r,c+1]],d=r%2?[c,c+1]:[c-1,c];[-1,1].forEach(k=>d.forEach(cc=>o.push([r+k,cc])));return o.filter(([a,b])=>a>=0&&a<grid.length&&b>=0&&b<cols(a))}
+function addRows(){for(let i=0;i<2;i++)grid.unshift(Array.from({length:10},()=>rnd(Math.min(3+level,7))));grid.forEach((r,i)=>r.length=cols(i))}
+function boom(x,y,c,fall){for(let i=0;i<(fall?1:7);i++)parts.push({x,y,vx:fall?0:(Math.random()-.5)*240,vy:fall?0:(Math.random()-.8)*240,c,l:fall?2:.6,g:fall?900:500,s:fall?R:R/3,t:0})}
+function nbrs2(r,c){let o=[[r,c-1],[r,c+1]],d=r%2?[c,c+1]:[c-1,c];[-1,1].forEach(k=>d.forEach(cc=>o.push([r+k,cc])));return o.filter(([a,b])=>a>=0&&b>=0&&b<cols(a))}
+function land(){
+let best2=1e9,br=0,bc=0;
+for(let r=0;r<Math.min(grid.length+2,20);r++)for(let c=0;c<cols(r);c++){
+if(grid[r]&&grid[r][c]!=null)continue;
+let ok=r===0||nbrs2(r,c).some(([a,b])=>grid[a]&&grid[a][b]!=null);
+if(!ok)continue;
+let d=(px(r,c)-fly.x)**2+(py(r)-fly.y)**2;
+if(d<best2){best2=d;br=r;bc=c}}
+while(grid.length<=br)grid.push(Array(cols(grid.length)).fill(null));
+grid[br][bc]=fly.c;fly=null;resolve(br,bc)}
+function resolve(r,c){
+let col=grid[r][c],seen=new Set([r+','+c]),st=[[r,c]],g=[];
+while(st.length){let [a,b]=st.pop();g.push([a,b]);nbrs(a,b).forEach(([x,y])=>{let k=x+','+y;if(!seen.has(k)&&grid[x][y]===col){seen.add(k);st.push([x,y])}})}
+let popped=false;
+if(g.length>=3){
+popped=true;g.forEach(([a,b])=>{boom(px(a,b),py(a),col,false);grid[a][b]=null});score+=g.length*10;
+let ok=new Set(),q=[];
+grid[0]&&grid[0].forEach((v,i)=>{if(v!=null){ok.add('0,'+i);q.push([0,i])}});
+while(q.length){let [a,b]=q.pop();nbrs(a,b).forEach(([x,y])=>{let k=x+','+y;if(!ok.has(k)&&grid[x][y]!=null){ok.add(k);q.push([x,y])}})}
+grid.forEach((row,a)=>row.forEach((v,b)=>{if(v!=null&&!ok.has(a+','+b)){boom(px(a,b),py(a),v,true);grid[a][b]=null;score+=20}}))}
+while(grid.length&&grid[grid.length-1].every(v=>v==null))grid.pop();
+shots++;if(!popped&&shots%8===0)addRows();
+if(score>best){best=score;try{localStorage.setItem('bb_best',best)}catch(e){}}
+hud();
+if(!present().length){state='pause';show('Level Clear! 🎉','Score: '+score,[['Next Level ▶','nextLevel()']]);return}
+if(grid.some((row,i)=>py(i)+R>=LINE&&row.some(v=>v!=null))){state='over';show('Game Over','Score: '+score+'<br>Best: '+best,[['↻ Play Again','newGame()']]);return}
+if(!present().includes(nxt))nxt=pick();cur=nxt;nxt=pick()}
+function shoot(){if(state!=='play'||fly)return;fly={x:SX,y:SY,vx:Math.cos(aim),vy:Math.sin(aim),c:cur}}
+function setAim(e){let r=C.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(y>SY-10)return;aim=Math.max(-Math.PI+.12,Math.min(-.12,Math.atan2(y-SY,x-SX)))}
+C.addEventListener('pointerdown',e=>{if(state==='play')setAim(e)});
+C.addEventListener('pointermove',e=>{if(state==='play'&&e.buttons)setAim(e)});
+C.addEventListener('pointerup',e=>{if(state==='play'){setAim(e);shoot()}});
+function update(dt){
+if(state==='play'&&fly){let n=Math.ceil(760*dt/4);for(let i=0;i<n&&fly;i++){fly.x+=fly.vx*4;fly.y+=fly.vy*4;if(fly.x<R){fly.x=R;fly.vx*=-1}if(fly.x>W-R){fly.x=W-R;fly.vx*=-1}
+let hit=fly.y<=TOP+R;
+for(let r=0;r<grid.length&&!hit;r++)for(let c=0;c<grid[r].length;c++)if(grid[r][c]!=null&&(px(r,c)-fly.x)**2+(py(r)-fly.y)**2<(2*R-5)**2){hit=true;break}
+if(hit)land()}}
+parts.forEach(p=>{p.t+=dt;p.vy+=p.g*dt;p.x+=p.vx*dt;p.y+=p.vy*dt});parts=parts.filter(p=>p.t<p.l&&p.y<H+40)}
+function bubble(x,y,c,s=1,a=1){let r=R*s-1;X.globalAlpha=a;let g=X.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r);g.addColorStop(0,'#fff');g.addColorStop(.25,COL[c]);g.addColorStop(1,'#000a');X.fillStyle=COL[c];X.beginPath();X.arc(x,y,r,0,7);X.fill();X.fillStyle=g;X.fill();X.fillStyle='#ffffffdd';X.beginPath();X.ellipse(x-r*.35,y-r*.45,r*.28,r*.16,-.6,0,7);X.fill();X.strokeStyle='#ffffff59';X.lineWidth=1;X.beginPath();X.arc(x,y,r,0,7);X.stroke();X.globalAlpha=1}
+function draw(){
+X.clearRect(0,0,W,H);
+grid.forEach((row,r)=>row.forEach((v,c)=>v!=null&&bubble(px(r,c),py(r),v)));
+X.setLineDash([6,6]);X.strokeStyle='#ff5a78b3';X.beginPath();X.moveTo(0,LINE);X.lineTo(W,LINE);X.stroke();X.setLineDash([]);
+if(state==='play'&&!fly){let x=SX,y=SY,dx=Math.cos(aim),dy=Math.sin(aim);for(let i=0;i<40&&y>TOP;i++){x+=dx*14;y+=dy*14;if(x<R||x>W-R){dx*=-1;x=Math.max(R,Math.min(W-R,x))}X.fillStyle='rgba(255,255,255,'+(1-i/45)+')';X.beginPath();X.arc(x,y,2.5,0,7);X.fill()}}
+X.save();X.translate(SX,SY);X.rotate(aim+Math.PI/2);X.fillStyle='#ffd34d';X.fillRect(-7,-44,14,44);X.restore();
+X.fillStyle='#7a2bd1';X.beginPath();X.arc(SX,SY+14,34,Math.PI,0);X.fill();X.fillRect(SX-34,SY+14,68,40);
+if(grid.length||state!=='menu'){if(!fly)bubble(SX,SY,cur);bubble(SX-95,SY+22,nxt,.7);X.fillStyle='#fff';X.font='bold 11px sans-serif';X.textAlign='center';X.fillText('NEXT',SX-95,SY+48);X.fillText('⬇ in '+(8-shots%8)+' misses',SX+95,SY+30)}
+if(fly)bubble(fly.x,fly.y,fly.c);
+parts.forEach(p=>bubble(p.x,p.y,p.c,p.s/R,Math.max(0,1-p.t/p.l)))}
+let last=performance.now();
+(function loop(t){let dt=Math.min(.033,(t-last)/1000);last=t;update(dt);draw();requestAnimationFrame(loop)})(last);
+hud();menu();
+</script>
+</body>
+</html>
